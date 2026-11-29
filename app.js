@@ -159,7 +159,7 @@ audio.addEventListener("error", () => message("音频加载失败，请重新选
 new ResizeObserver(timeline).observe(canvas);
 async function init() {
   try {
-    const response = await fetch("./songs.json");
+    const response = await fetch("./songs.json?mix=2");
     if (!response.ok) throw Error("catalog");
     catalog = await response.json();
     const match = location.hash.match(/^#(itako\d\d)-(dx|ys)$/);
