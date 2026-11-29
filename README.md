@@ -1,6 +1,6 @@
 # UtaWeave
 
-上传一份带逐音符歌词的 MIDI，再上传一段参考录音，UtaWeave 会用这段录音的音色唱出谱面。网页可试听成品与实际选中的音色参考，并下载 48 kHz、24 bit 单声道人声 WAV。当前发布模型是 VocalRender-Pro 加 V134 第 2,427 步 LoRA，适用于非商业研究。[模型卡](MODEL_CARD.md)
+上传带词 MIDI 和一段参考录音，UtaWeave 就能用参考音色唱出你的旋律，无需训练专属声库，也无需逐音调教。网页可试听成品与实际选中的音色参考，并下载 48 kHz、24 bit 单声道人声 WAV。当前发布模型是 VocalRender-Pro 加 V134 第 2,427 步 LoRA，适用于非商业研究。[模型卡](MODEL_CARD.md)
 
 [在线试听 50 首歌曲片段，可切换东雪莲和泠鸢两种合成音色](https://zzzsl0815.github.io/UtaWeave/)
 
