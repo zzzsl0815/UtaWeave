@@ -2,6 +2,8 @@
 
 上传一份带逐音符歌词的 MIDI，再上传一段参考录音，UtaWeave 会用这段录音的音色唱出谱面。网页可试听成品与实际选中的音色参考，并下载 48 kHz、24 bit 单声道人声 WAV。当前发布模型是 VocalRender-Pro 加 V134 第 2,427 步 LoRA，适用于非商业研究。[模型卡](MODEL_CARD.md)
 
+[在线试听 50 首歌曲片段，可切换东雪莲和泠鸢两种合成音色](https://zzzsl0815.github.io/UtaWeave/)
+
 ## 一键安装并启动
 
 在 Linux x86_64 GPU 主机上运行以下命令。需要支持 BF16 和 PyTorch CUDA 12.8 的 NVIDIA GPU 与驱动、Python 3.11 或 3.12（含 `venv` 和开发头文件）、C/C++ 编译器、Git、Git LFS、curl 和 flock。模型文件合计约 17.1 GiB，首次安装还需容纳两套 Python/CUDA 环境、下载缓存和生成文件，建议预留至少 60 GiB。安装器从 GitHub、Hugging Face、PyPI 和 PyTorch 软件源下载依赖。
