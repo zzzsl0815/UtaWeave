@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f7f5ed">
+  <title>歌声试听集 · UtaWeave</title>
+  <meta name="description" content="使用東北イタコ歌唱データベース的谱面，试听 UtaWeave 生成的 50 首歌曲片段，并切换两个参考音色。">
+  <link rel="stylesheet" href="./style.css"><script src="./app.js" defer></script>
+</head>
+<body>
+<header class="mast"><a class="brand" href="./"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>UtaWeave</a><nav><a href="#credits">数据来源</a><a href="https://github.com/zzzsl0815/UtaWeave">GitHub ↗</a></nav></header>
+<main>
+  <section class="intro"><div><h1>歌声试听集<span class="period">.</span></h1><p>同一首歌，两种音色。试听 VocalRender V134 按「東北イタコ歌唱データベース」谱面生成的演唱片段。</p></div>
+  <div class="edition"><strong>50</strong><span>首曲目</span><i></i><strong>02</strong><span>种音色</span></div></section>
+  <div class="layout">
+    <section class="player" aria-labelledby="track-title">
+      <div class="sleeve">
+        <div class="vinyl" aria-hidden="true"><div class="paper"><span></span></div></div>
+        <div class="sleevehead"><span class="dot"></span>VocalRender V134</div>
+        <div class="song-heading"><span id="track-id" class="serial"></span><h2 id="track-title" lang="ja">赤いスイートピー</h2><p id="artist" lang="ja"></p></div>
+      </div>
+      <div class="console">
+        <div class="voicebar"><span class="small-label">合成音色</span><div class="switch" role="group" aria-label="合成音色"><button type="button" data-voice="dx" aria-pressed="true">东雪莲</button><button type="button" data-voice="ys" aria-pressed="false">泠鸢</button></div></div>
+        <div class="timeline"><canvas id="wave" aria-hidden="true"></canvas><input id="seek" type="range" min="0" max="1" step="0.05" value="0" aria-label="播放位置"></div>
+        <div class="times"><span id="time">0:00</span><span id="duration">–:––</span></div>
+        <div class="transport"><button id="prev" class="skip" aria-label="上一首">◀<span class="bar"></span></button><button id="play" class="play" aria-label="播放"><span id="playicon" aria-hidden="true">▶</span></button><button id="next" class="skip" aria-label="下一首">▶<span class="bar"></span></button></div>
+        <p id="notice" role="status" hidden></p><audio id="audio" preload="metadata"></audio>
+      </div>
+    </section>
+    <section class="library" aria-labelledby="library-heading"><div class="list-heading"><h2 id="library-heading">曲目目录</h2><span id="count">50 首</span></div>
+      <label class="search"><span aria-hidden="true" class="glass"></span><input id="filter" type="search" placeholder="搜索曲名、原曲艺人或编号" aria-label="搜索曲名、原曲艺人或编号" autocomplete="off"></label>
+      <div id="songs" aria-label="曲目列表"></div><p id="empty" hidden>没有匹配的曲目。</p>
+    </section>
+  </div>
+  <footer id="credits"><h2>数据来源</h2><div><p><strong lang="ja">東北イタコ歌唱データベース</strong>（Tohoku Itako Singing Database） · ©SSS</p><p>曲名和原曲艺人取自数据集曲目表，旋律与歌词来自对应曲目的标注。数据集录音由木户衣吹演唱；页面播放的是 UtaWeave 使用东雪莲、泠鸢参考音色生成的演唱。</p><div class="source-links"><a href="https://zunko.jp/itadev/login.php">数据集官网 ↗</a><a href="https://github.com/mmorise/itako_singing">谱面与标签 ↗</a></div></div></footer>
+</main><noscript>请启用 JavaScript 以载入曲目和播放器。</noscript></body></html>
