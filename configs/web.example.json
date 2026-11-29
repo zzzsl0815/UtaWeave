@@ -1,10 +1,13 @@
 {
-  "workspace": "../runs/web",
-  "render_config": "render.local.json",
+  "workspace": "../runs/direct",
+  "render_python": "/path/to/render-env/bin/python",
+  "vocalrender_repo": "../vendor/VocalRender",
+  "checkpoint": "../weights/v134-step2427",
+  "base_model": "/path/to/VocalRender-Pro",
   "reference_runtime": "reference_runtime.local.json",
-  "annotation_config": "vocal2midi.local.json",
-  "labeling_python": "../.venv-labeling/bin/python",
-  "netease_bridge": "../scripts/netease_bridge.cjs",
-  "netease_api_module": "../vendor/netease-api/main.js",
-  "credential_file": null
+  "ffmpeg": "ffmpeg",
+  "asr_model": "/path/to/Qwen3-ASR-1.7B",
+  "ctc_model": "/path/to/RomajiASR-v1.0.0-logits/model.onnx",
+  "ctc_vocab": "/path/to/RomajiASR-v1.0.0/phoneme_vocab.json",
+  "audit_python": "/path/to/asr-env/bin/python"
 }

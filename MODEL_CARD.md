@@ -1,4 +1,8 @@
-# UtaWeave Japanese LoRA
+# UtaWeave V134
+
+当前生成流程使用 VocalRender-Pro 与 V134 第 2427 步日语歌唱 LoRA（rank 64，alpha 128）。V134 从 V129 第 4.5 轮继续微调，按 5∶2∶1 重复精选伪谱、真实日语、真实英语样本。服务从本地配置加载基础模型，核对适配器 SHA-256 后以原生强度生成。权重位于 `weights/v134-step2427`。本项目将这一版混合训练数据和适配器用于非商业研究。
+
+## 早期实验权重记录
 
 VocalRender-Pro 的日语 attention LoRA，供本项目的单主唱日语演唱实验使用。它是适配器，不能独立生成音频。
 
@@ -19,7 +23,7 @@ VocalRender-Pro 的日语 attention LoRA，供本项目的单主唱日语演唱�
 
 训练目标层为 Base LM、Residual LM 和 LocDiT 的 `q_proj/k_proj/v_proj/o_proj`。Projection、Local Encoder 和 AudioVAE 冻结。r64 含 384 个 LoRA 张量，36,175,872 个可训练参数。
 
-r64 默认推理相对强度为 LM=1、Residual LM=1、LocDiT=0.5。该比例来自项目内试听选择，张量文件仍保留训练原值。r32 可作为对照，设置同样的比例不代表已经找到它的最优设置。
+历史 r64-e5 的推理相对强度为 LM=1、Residual LM=1、LocDiT=0.5。该比例来自项目内试听选择，张量文件仍保留训练原值。r32 可作为对照，设置同样的比例不代表已经找到它的最优设置。
 
 ## 训练记录
 

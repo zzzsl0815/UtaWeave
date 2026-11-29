@@ -34,7 +34,7 @@ def download(row, root):
             snapshot_download(repo,revision=revision,local_dir=target)
         return
     if not source.get('official_url'):
-        raise ValueError('No verified automatic download for '+row['id']+'; see docs/MODELS.md')
+        raise ValueError('No verified automatic download for '+row['id']+'; see README.md and MODEL_CARD.md')
     root.mkdir(parents=True,exist_ok=True)
     archive=root/(row['id']+'.download.zip')
     urllib.request.urlretrieve(source['official_url'],archive)

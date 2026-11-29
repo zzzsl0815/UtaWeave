@@ -25,8 +25,10 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
-def policy_with(overrides=None):
+def policy_with(overrides=None, runtime=None):
     policy = dict(DEFAULT_POLICY)
+    if runtime and 'auto_reference_processing' in runtime:
+        policy['processing'] = runtime['auto_reference_processing']
     if overrides:
         if set(overrides)-set(policy):
             raise ValueError('Unknown reference policy options: '+str(set(overrides)-set(policy)))
@@ -188,9 +190,11 @@ def export_windows(config):
 
 def prepare(from_run, out, overrides=None):
     origin, out = Path(from_run).resolve(), Path(out).resolve()
-    policy = policy_with(overrides)
     separation = read(origin/'separation.json')
     job = read(origin/('job.json' if (origin/'job.json').exists() else 'separation_job.local.json'))
+    policy = policy_with(overrides, job['runtime'])
+    if policy['processing']=='dereverb' and separation.get('dereverb') is False:
+        raise ValueError('This separation was run without dereverberation; prepare the reference from the original audio.')
     stem_relative = 'stems/vocal_native.wav' if policy['processing']=='native_vocal' else 'stems/vocal_for_reference.wav'
     stem = inside(origin,stem_relative)
     if separation['status']!='complete' or sha(stem)!=separation['files'][stem_relative]['sha256']:

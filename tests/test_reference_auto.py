@@ -15,6 +15,11 @@ def row(name, quality, seconds, effective=None, **extra):
 
 
 class AutoReferenceTests(unittest.TestCase):
+    def test_runtime_can_select_dereverb_and_explicit_policy_takes_priority(self):
+        runtime = {'auto_reference_processing':'dereverb'}
+        self.assertEqual(policy_with(runtime=runtime)['processing'],'dereverb')
+        self.assertEqual(policy_with({'processing':'native_vocal'},runtime)['processing'],'native_vocal')
+
     def test_longer_good_reference_beats_small_quality_advantage(self):
         result = rank_candidates([row('short',4.4,7),row('long',4.25,18)],policy_with())
         self.assertEqual(result[0]['id'],'long')

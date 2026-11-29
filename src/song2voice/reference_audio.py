@@ -31,7 +31,7 @@ def prepare(config_path):
         raise ValueError('Decoded source duration does not match full-song metadata')
     print('SEPARATING', wave.shape[1]/sr, 'seconds', flush=True)
     model = MSSeparator('mel_band_roformer', runtime['separator_config'], runtime['separator_weights'],
-        device='cuda', device_ids=[0], output_format='wav')
+        device='cuda', device_ids=[0], output_format='wav', **runtime.get('separator_options', {}))
     native = model.separate(wave)['vocals']
     if native.shape != wave.T.shape or not np.isfinite(native).all():
         raise ValueError('Invalid separated vocal')
@@ -45,7 +45,7 @@ def prepare(config_path):
     if config['policy']['dereverb']:
         print('DEREVERB', flush=True)
         model = MSSeparator('mel_band_roformer', runtime['dereverb_config'], runtime['dereverb_weights'],
-            device='cuda', device_ids=[0], output_format='wav')
+            device='cuda', device_ids=[0], output_format='wav', **runtime.get('dereverb_options', {}))
         dry = model.separate(native.T)['noreverb']
         if dry.shape != native.shape or not np.isfinite(dry).all():
             raise ValueError('Invalid dereverberated vocal')

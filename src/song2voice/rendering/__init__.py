@@ -1,1 +1,1 @@
-"""Short-phrase VocalRender generation, alignment, retries and assembly."""
+"""Native phrase generation, candidate scoring, and lossless assembly."""

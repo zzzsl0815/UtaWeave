@@ -1,12 +1,10 @@
 from copy import deepcopy
-import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
 import mido
-from song2voice.midi_score import inspect_midi, embedded_midi_lyrics, require_render_confirmation, notes_to_score
-from song2voice.web.workflow import prepare
+from song2voice.midi_score import inspect_midi, embedded_midi_lyrics
+from song2voice.direct_score import plan
 
 
 def make_midi(path, labels, separate=False):
@@ -29,9 +27,8 @@ class EmbeddedMidiTests(unittest.TestCase):
         make_midi(self.path,['春','-','风','SP'])
         info=inspect_midi(self.path);imported=embedded_midi_lyrics(info,0)
         self.assertEqual(imported['labels'],['春','-','风','SP'])
-        score,_=notes_to_score(info['tracks'][0]['notes'],imported['labels'],{'春':['zh/ch','zh/un'],'风':['zh/f','zh/eng']},info['bpm'])
-        self.assertEqual(score[0]['pitch'],[60,61,62,0]);self.assertEqual(score[0]['pitch_dur'],[.5]*4)
-        self.assertEqual(score[0]['word'],['春','风','SP'])
+        self.assertEqual([n['pitch'] for n in info['tracks'][0]['notes']],[60,61,62,63])
+        self.assertEqual([n['end']-n['start'] for n in info['tracks'][0]['notes']],[.5]*4)
 
     def test_unique_separate_lyrics_track_is_used_without_guessing(self):
         make_midi(self.path,list('春风吹过'),separate=True)
@@ -62,27 +59,3 @@ class EmbeddedMidiTests(unittest.TestCase):
         self.assertEqual([(p['note_start'],p['note_end']) for p in result['phrases']],[(0,2),(2,4)])
         make_midi(self.path,['春','风','\n吹','过'])
         self.assertEqual(embedded_midi_lyrics(inspect_midi(self.path),0)['phrases'],result['phrases'])
-
-    def test_only_server_prepared_embedded_scores_skip_manual_confirmation(self):
-        prepared=dict(mode='midi',lyric_source='embedded',review_required=False,labels=['春'])
-        require_render_confirmation(prepared,dict(labels=['春'],confirmed=False))
-        with self.assertRaisesRegex(ValueError,'对应关系'):
-            require_render_confirmation(prepared,dict(labels=['秋']))
-        with self.assertRaisesRegex(ValueError,'核对'):
-            require_render_confirmation(dict(mode='midi',labels=['春']),dict(labels=['春'],lyric_source='embedded',review_required=False))
-
-    def test_prepare_never_fetches_or_reallocates_embedded_lyrics(self):
-        uploads=self.root/'uploads';uploads.mkdir();token='a'*32;path=uploads/(token+'.mid')
-        make_midi(path,list('春风吹过'))
-        (uploads/(token+'.json')).write_text(json.dumps({'file':path.name}))
-        job=self.root/'jobs'/('b'*32);job.mkdir(parents=True)
-        (job/'status.json').write_text(json.dumps({'status':'queued'}))
-        with patch('song2voice.web.workflow.lyrics',side_effect=AssertionError('No external lyrics')), \
-             patch('song2voice.lyric_alignment.align_lrc',side_effect=AssertionError('No reallocation')), \
-             patch('song2voice.web.workflow.g2p',return_value=[['zh/a']]*4) as g2p:
-            prepare({'workspace':str(self.root)},job,dict(mode='midi',lyric_source='embedded',midi_asset=token,track=0,language='zh'))
-        prepared=json.loads((job/'prepared.json').read_text());state=json.loads((job/'status.json').read_text())
-        self.assertEqual(prepared['labels'],list('春风吹过'));self.assertFalse(prepared['review_required'])
-        self.assertEqual(state['status'],'awaiting_voice');self.assertIsNone(prepared['alignment'])
-        self.assertEqual(g2p.call_args.kwargs,dict(readings=list('春风吹过'),language='zh',indexed=True))
-        self.assertEqual(prepared['segment_preview']['chunk_count'],1)

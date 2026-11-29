@@ -552,6 +552,28 @@
           "sha256": "ba1dd46c4bfc9588b6679b66fa5a1e217d285f260117771dc19e1208fa2421cb"
         }
       ]
+    },
+    {
+      "id": "v134-step2427",
+      "root": "weights/v134-step2427",
+      "files": [
+        {
+          "path": "lora_config.json",
+          "bytes": 574,
+          "sha256": "4806d6f51b734ec596b12961121d0d5f76a4876cbf550b6d187f9909a049a31b"
+        },
+        {
+          "path": "lora_weights.safetensors",
+          "bytes": 144749240,
+          "sha256": "cf01212ec49acb3e786d2c910de34abc1e85fbd3541c93bf1bb388d04bfd8037"
+        }
+      ],
+      "source": {
+        "type": "trained_adapter",
+        "update": 2427,
+        "model": "VocalRender-Pro",
+        "recipe": "V134"
+      }
     }
   ]
 }

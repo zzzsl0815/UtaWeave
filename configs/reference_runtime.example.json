@@ -1,12 +1,31 @@
 {
   "python": "/path/to/reference-env/bin/python",
   "msst_root": "/path/to/UtaWeave/vendor/SingCrawl/MSST-WebUI",
-  "separator_config": "/path/to/big_beta6x.yaml",
-  "separator_weights": "/path/to/big_beta6x.ckpt",
-  "dereverb_config": "/path/to/dereverb.yaml",
-  "dereverb_weights": "/path/to/dereverb.ckpt",
+  "separator_config": "/path/to/big_beta7.yaml",
+  "separator_weights": "/path/to/beta7/model.ckpt",
+  "dereverb_config": "/path/to/dereverb_mel_band_roformer_anvuew.yaml",
+  "dereverb_weights": "/path/to/dereverb_mel20/model.ckpt",
   "singmos_repo": "/path/to/UtaWeave/vendor/SingMOS",
   "singmos_weights": "/path/to/singmos_pro.pth",
   "singmos_ssl": "/path/to/wav2vec_vox_new.pt",
-  "ffmpeg": "ffmpeg"
+  "ffmpeg": "ffmpeg",
+  "auto_reference_processing": "dereverb",
+  "separator_options": {
+    "use_tta": false,
+    "inference_params": {
+      "batch_size": 2,
+      "num_overlap": 2,
+      "chunk_size": 676935,
+      "normalize": null
+    }
+  },
+  "dereverb_options": {
+    "use_tta": false,
+    "inference_params": {
+      "batch_size": 2,
+      "num_overlap": 2,
+      "chunk_size": 352800,
+      "normalize": null
+    }
+  }
 }

@@ -1,136 +1,39 @@
-# UtaWeave · 歌织
+# UtaWeave
 
-**原曲，或 MIDI＋歌词 → 可编辑乐谱 → 指定音色的新演唱。**
+上传带歌词的 MIDI 和参考声音，生成单轨演唱。页面可试听生成结果和实际选中的音色片段，并下载 48 kHz、24 bit 单声道 WAV。任务在后台运行，刷新页面后可从「最近生成」找回。
 
-UtaWeave 把 Vocal2Midi 自动标注、VocalRender 导唱与 Seed-VC 音色渲染连接起来，保存歌词、音符和原曲时间轴，再按唱句生成、对齐、有限重试及拼接整首歌曲。目前是**日语单主唱的实验基线**：完整流程已在本机跑通，复杂英文、误识别和片段衔接仍有改善空间。
+## 启动
 
-```mermaid
-flowchart LR
-    A[目标歌曲] --> B[分离人声和伴奏]
-    B --> C[Vocal2Midi / TiFA / GAME]
-    C --> D[可编辑 VR 乐谱]
-    I[MIDI + 歌词文本] --> J[读音草稿 / 逐音符核对]
-    J --> D
-    D --> E[VR + 日语 LoRA 导唱]
-    P[固定导唱提示] --> E
-    E --> F[对齐 / 有限重试]
-    R[完整参考音源] --> S[自动分离 / 切片 / 音质与时长平衡]
-    M[手动提供参考片段] --> T[冻结目标参考]
-    S --> T
-    F --> V[Seed-VC 音色渲染]
-    T --> V
-    V --> G[重新对齐 / 衔接 / 混音]
-```
-
-## 当前版本
-
-- 原曲自动转谱默认仅根据音频标注，不以参考罗马音、外部歌词或 LRC 替换识别结果；MIDI 入口则使用用户提供或获取的歌词文本。两者均支持页面核对，不包含逐曲手工改词规则。
-- 日语采用 RomajiASR，英文采用 Qwen3-ASR；TiFA 对齐，GAME 提取音符。自动日英分流由本项目添加，依赖初次识别文本的文字类型，存在误判。
-- 参考音色仅有两种入口：手动提供已剪好的片段，或从完整音源自动分离、分割，按 SingMOS 与有效人声时长平衡选择。两者均冻结并校验。
-- VR 使用短唱句、原生停止预测，避免强制延长整曲生成。生成后对齐、最多两个候选重试、有限变速和衔接审计保留在结果目录。
-- Seed-VC 固定原调原速；VR 导唱缓存与目标音色分开，换声后重新做音素对齐。
-- 输出 48 kHz WAV 和 MP3：原曲时间轴人声、伴奏混音，以及保留原始生成速度的串联版 `natural`。
-- 默认权重为 `ja-r64-e5`，Base LM / Residual LM / LocDiT LoRA 强度为 **1.0 / 1.0 / 0.5**。
-
-本版本按阶段执行；尚未承诺任意歌曲的一条命令转换。歌曲获取不是运行前提，直接使用本地音频。已有网易云接口适配器需要用户自己配置 API bridge，不含登录凭据。
-
-## 获取代码与权重
+在 Linux GPU 主机上用 Web 环境运行：
 
 ```bash
-git clone https://github.com/zzzsl0815/UtaWeave.git
-cd UtaWeave
-git lfs install
-git lfs pull
-python scripts/bootstrap_upstreams.py
+pip install -e '.[ui]'
+cp -n configs/web.example.json configs/web.local.json
+cp -n configs/reference_runtime.example.json configs/reference_runtime.local.json
+utaweave serve --config configs/web.local.json --port 8770
 ```
 
-三个日语 LoRA 使用 Git LFS，合计约 290 MB；`weights/` 中的配置、模型说明和 SHA-256 随代码保存。VocalRender-Pro、ASR、TiFA、分离器等基础模型从上游获取，不重复放入 Git。上游源码固定在 [upstreams.lock.json](manifests/upstreams.lock.json)，运行资产记录在 [models.lock.json](manifests/models.lock.json)。
+先将两个本地配置中的模型和 Python 路径指向实际安装位置。浏览器打开本机 8770 端口；远程主机可通过 SSH 转发。Web 进程读写 `workspace`，GPU 任务串行运行。音频和任务记录保存在该目录。
 
-只需要检查代码时可先 `GIT_LFS_SKIP_SMUDGE=1 git clone ...`，稍后 `git lfs pull`。
-
-## 安装与运行
-
-实测基线为 Linux / Python 3.12 / CUDA PyTorch 2.8；完整推理需要 NVIDIA GPU。建议分别准备标注、分离评分、VR 渲染、Seed-VC 的 Python 环境，避免同名 `inference` 模块及依赖版本冲突。CPU 工具不需要安装神经模型依赖。
-
-```bash
-pip install -e '.[audio,dev]'
-utaweave --help
-python -m unittest discover -s tests -v
-```
-
-完整环境、模型布局和分阶段操作见 **[运行指南](docs/QUICKSTART.md)**。主要执行步骤如下，配置中路径需要按本机修改：
-
-```bash
-# 1. 准备目标歌曲的人声、伴奏和去混响人声
-utaweave separate --audio inputs/target.flac \
-  --runtime-config configs/reference_runtime.local.json --out runs/target
-
-# 2. 自动平衡音质与时长，选取目标参考
-utaweave prepare-reference --audio inputs/voice.flac \
-  --runtime-config configs/reference_runtime.local.json --out runs/voice-reference
-# 或手动提供已剪好的片段：
-# utaweave prepare-reference --clip inputs/voice-clip.wav --out runs/voice-reference
-# render 配置的 reference_run 可直接指向 runs/voice-reference。
-# guide_reference_run 是 VR 固定提示；seed_vc_config 指向 Seed-VC 配置。
-
-# 3. 标注目标人声，再用选定的参考生成
-utaweave annotate --config configs/vocal2midi.local.json \
-  --python .venv-labeling/bin/python
-utaweave validate-conditioning runs/target-score/score.vr.json
-utaweave render --config configs/render.local.json --out runs/render \
-  --python .venv-render/bin/python
-```
-
-`render` 分别在配置的 VR、TiFA、Seed-VC 环境运行；上面的 `--python` 指定调度环境。`song2voice` 命令和 Python 包名保留兼容。
-
-## 可视化工作台
-
-提供两种输入：**网易云原曲／本地音频**，或 **MIDI＋歌词文本**。支持获取网易云歌词、选择旋律轨、查看音符、核对假名与一字多音、下载带歌词的 MIDI、准备目标音色、显示后台进度和最终试听。
-
-```bash
-.venv-svc/bin/pip install -e '.[ui]'
-cp configs/web.example.json configs/web.local.json
-# 填好模型、环境和可选网易云接口路径
-.venv-svc/bin/utaweave serve --config configs/web.local.json --port 8770
-```
-
-打开 `http://127.0.0.1:8770/`，远程机器通过 SSH 端口转发访问。两种输入的具体操作、MIDI 歌词对应规则和边界见 **[可视化工作台指南](docs/WEB_UI.md)**。纯文本与 MIDI 无法唯一确定歌词对应，自动草稿需要核对。
-
-## 权重与记录
-
-当前试听优选 Seed-VC，主流程已收敛到这一后端。已生成的 VR 短句也可直接使用：
-
-```bash
-utaweave convert --config configs/seed_vc.local.json \
-  --guide inputs/guide.wav --reference-run runs/voice-reference --out runs/converted
-```
-
-安装与复用方法见 [Seed-VC 音色渲染](docs/VOICE_CONVERSION.md)，两种参考方式及评分规则见 [参考准备](docs/REFERENCE_PREPARATION.md)。旧多后端和固定时长比较入口已移除。
-
-| LoRA | 训练 | 用途 |
+| 运行环境 | 配置位置 | 用途 |
 | --- | --- | --- |
-| `ja-r64-e5` | r=64，alpha=128，第 5 轮，stop 系数 0.1 | 当前默认；日语演唱细节较好，LocDiT 建议先用 0.5 |
-| `ja-r32-e45` | r=32，第 4.5 轮 | 上一轮试听对照 |
-| `ja-r32-e5` | r=32，第 5 轮 | 上一轮试听对照；部分歌曲的音色听感更好 |
+| Web / MIDI | 启动服务的 Python，安装 `.[ui]` | MIDI 读取、日语汉字读音、切句、参考筛选编排、拼接 |
+| 参考声音 | `reference_runtime.python` | 使用 SingCrawl 的 MSST、big_beta7 和 MelBand RoFormer 去混响，再由 SingMOS Pro 对候选片段评分。模型和 SingMOS SSL 权重路径见参考配置 |
+| VocalRender | `render_python` | 安装带 CUDA 的 Torch、匹配的 torchaudio 及 `requirements-render.txt`；配置 VocalRender-Pro、VocalRender 源码和本仓库的 V134 适配器 |
+| 候选回听 | `audit_python` | 安装匹配 CUDA 的 Torch 和 `.[audit]`；配置本地 Qwen3-ASR-1.7B、RomajiASR ONNX 和词表 |
 
-这些描述来自项目内试听，不是独立基准结论。音色参考、随机种子、乐谱和推理设置都会影响结果。详见 [模型说明](MODEL_CARD.md)、[训练记录](training/README.md)、[资产与下载](docs/MODELS.md)。
+`ffmpeg` 用于解码上传的参考声音、编码快速试听。V134 第 2427 步的两个适配器文件位于 `weights/v134-step2427`，从 Git 克隆项目后用 Git LFS 获取权重。
 
-**本次发布只包含可用的 VR＋原生 Seed-VC 推理流水线。** 未通过试听验收的 latent 转换器、声学适配器和联合训练代码、配置及检查点不属于发布内容，也不会被推理命令加载。训练目录仅记录已发布 VR LoRA 的训练配方。
+## MIDI 和参考声音
 
-## 限制与后续方向
+- 使用标准 PPQ MIDI（type 0/1）。主唱轨必须是可唯一识别的单声部旋律。Lyrics 事件与音符起点同 tick，可以在旋律轨或独立歌词轨。也兼容逐音符对齐的卡拉 OK Text 事件。
+- 推荐逐音符写实际唱出的假名。一个音符可写多个假名；日语汉字会转换成读音，拉丁字母按原文送入模型。延音用 `-` 或 `ー`，呼吸可标 `br` 或 `AP`，显式休止可标 `SP`。换行可标记句界。
+- 参考声音可以是带伴奏的录音或清唱。系统在人声分离、去混响后寻找连续、清晰且有足够有效人声的片段；结果页显示该片段在上传文件中的位置。如果没有足够清晰的候选，会给出失败原因。
 
-英文短句仍可能误听，正确语言分流也不保证正确发音；日语识别也会漏音或混淆。未知音高保留并标记。结构检查、输入覆盖和强制对齐通过，不能证明模型准确唱出了所有歌词。长唱句可能找不到安全切点，系统会报错，不会静默丢段。
+## 生成
 
-2026-10-27 已完成测试集《マリーゴールド》的 308.107 秒整曲验证：26 个生成唱句、601 个乐谱歌词单元，导出 VR 与 Seed-VC 的混音、人声和原生逐句音频。70 项测试在主运行环境及标注环境中通过。仍保留未知音高、极短元音膨胀和疑似尾奏误识别等质量问题；这不是人工校对乐谱或听感认证。数值结果与限制见 [整曲验证记录](manifests/full-song-verification.json)。
+切句目标约 10.5 秒，常规句上限 15.6 秒。用 MIDI 的速度图换算实际音符时刻，在唱句内保留音高、延音归属和休止；用累计时值误差量化 VocalRender 时值。分句优先使用换行、换气和音符空隙。
 
-2026-11-05 发布整理验证包括 80 项自动测试、MIDI＋歌词与原曲短片段的真实 GPU 推理、网易云完整音频和歌词获取，以及桌面/窄屏浏览器播放、跳转和音轨切换。范围与限制见 [本次发布验证](manifests/release-verification.json)。旧试听和失败融合训练产物已清理，历史数值记录保留。
+V134 以原生音色条件生成，LoRA 各部分强度为 1，CFG 为 2，采样 10 步。每句生成两遍，以输入谱面为目标比较候选的歌词、旋律和时长，必要时补唱一次。选中的片段仅裁去多余的首尾静音，按 MIDI 句间休止原速拼接，从第一句人声开始导出。快速试听为 MP3，下载为无损 WAV。
 
-后续优先改善英文完整乐句识别、混合语言处理、音符与音节对应、呼吸衔接和复现环境。旧参考歌词优先转谱、英文转日式拼写、推断补音高及人工候选选择的未使用分支已移除；历史方案保留在历史文档中。
-
-本仓库保存代码、配置、少量自造测试输入和选定 LoRA。原始歌曲、下载歌词、参考人声、训练录音、生成音频、优化器状态、Cookie、SSH 私钥及本机路径配置均不上传。
-
-## 致谢与许可
-
-感谢 [VocalRender](https://github.com/pymaster17/VocalRender)、[Vocal2Midi](https://github.com/Xiantaidu/Vocal2Midi)、[RomajiASR](https://github.com/Xiantaidu/RomajiASR)、[TiFA](https://github.com/openvpi/TIFA)、[GAME](https://github.com/openvpi/GAME)、[Qwen3-ASR](https://github.com/QwenLM/Qwen3-ASR)、[SingMOS](https://github.com/South-Twilight/SingMOS) 、[Seed-VC](https://github.com/Plachtaa/seed-vc) 和 [SingCrawl](https://github.com/pymaster17/SingCrawl)。
-
-本项目自写代码采用 [Apache-2.0](LICENSE)。第三方源码、字典、模型、训练录音和输出各自遵循对应条款；详见 [第三方说明](THIRD_PARTY_NOTICES.md)。
+每个任务保留 `phrases.json`（实际模型输入）、`reference.json`（音色窗口）、`candidates.json`、`selection.json` 和 `joins.json`（逐句取样边界）。这些记录可用于复查某句的发音或连接。
