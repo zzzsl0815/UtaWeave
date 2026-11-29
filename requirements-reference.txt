@@ -1,0 +1,13 @@
+# Runtime imports of SingCrawl MSST (MelBand RoFormer) and SingMOS Pro.
+s3prl==0.4.18
+setuptools>=68,<72
+beartype==0.14.1
+rotary-embedding-torch==0.3.5
+ml-collections==0.1.1
+omegaconf==2.3.0
+einops>=0.7
+colorama
+pydub
+imageio-ffmpeg
+# The pinned MSST package imports this from its RoFormer package initializer.
+neuraloperator==1.0.2

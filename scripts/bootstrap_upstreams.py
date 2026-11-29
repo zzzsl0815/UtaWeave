@@ -1,37 +1,50 @@
-"""Fetch exact upstream revisions without modifying existing working trees."""
+"""Fetch pinned inference code. Leave existing or interrupted user checkouts intact."""
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
+from tempfile import TemporaryDirectory
 
-ROOT=Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def bootstrap(destination, names=None):
-    rows=json.loads((ROOT/'manifests/upstreams.lock.json').read_text())['upstreams']
-    known={r['name'] for r in rows}
-    if names and set(names)-known:
-        raise ValueError('Unknown upstream: '+', '.join(set(names)-known))
+    rows = json.loads((ROOT / "manifests/upstreams.lock.json").read_bytes())["upstreams"]
+    unknown = set(names or ()) - {row["name"] for row in rows}
+    if unknown:
+        raise ValueError(f"Unknown upstream: {', '.join(sorted(unknown))}")
+    destination.mkdir(parents=True, exist_ok=True)
     for row in rows:
-        if names and row['name'] not in names:continue
-        path=destination/row['name']
+        if names and row["name"] not in names:
+            continue
+        path = destination / row["name"]
+        revision = row["revision"]
         if path.exists():
-            revision=subprocess.check_output(['git','-C',str(path),'rev-parse','HEAD'],text=True).strip()
-            dirty=subprocess.check_output(['git','-C',str(path),'status','--porcelain'],text=True)
-            if revision!=row['revision'] or dirty:
-                raise ValueError('Existing upstream differs from lock; preserve it and choose another --out: '+str(path))
+            git = ["git", "-C", str(path)]
+            head = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
+            changes = subprocess.check_output([*git, "status", "--porcelain", "--untracked-files=no"])
+            if head != revision or changes:
+                raise ValueError(f"Existing checkout differs from manifest: {path}")
         else:
-            path.parent.mkdir(parents=True,exist_ok=True)
-            subprocess.run(['git','init',str(path)],check=True)
-            subprocess.run(['git','-C',str(path),'remote','add','origin',row['url']],check=True)
-            subprocess.run(['git','-C',str(path),'fetch','--depth','1','origin',row['revision']],check=True)
-            subprocess.run(['git','-C',str(path),'checkout','--detach','FETCH_HEAD'],check=True)
-        print(row['name'],row['revision'])
+            # Publish the checkout only after fetch succeeds so a retry can start cleanly.
+            with TemporaryDirectory(dir=destination) as tmp:
+                checkout = Path(tmp) / "checkout"
+                subprocess.run(["git", "init", "--quiet", str(checkout)], check=True)
+                git = ["git", "-C", str(checkout)]
+                subprocess.run([*git, "remote", "add", "origin", row["url"]], check=True)
+                subprocess.run([*git, "sparse-checkout", "init", "--cone"], check=True)
+                subprocess.run([*git, "sparse-checkout", "set", *row["directories"]], check=True)
+                subprocess.run([*git, "fetch", "--depth=1", "--filter=blob:none", "origin", revision], check=True)
+                subprocess.run([*git, "checkout", "--quiet", "--detach", revision], check=True)
+                checkout.rename(path)
+        print(row["name"], revision, flush=True)
 
 
-if __name__=='__main__':
-    parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--out',type=Path,default=ROOT/'vendor')
-    parser.add_argument('--only',nargs='+')
-    args=parser.parse_args()
-    bootstrap(args.out,args.only)
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    state = Path(os.environ.get("UTAWEAVE_RUNTIME", ROOT / ".runtime"))
+    parser.add_argument("--out", type=Path, default=state / "vendor")
+    parser.add_argument("--only", nargs="+")
+    args = parser.parse_args()
+    bootstrap(args.out, args.only)

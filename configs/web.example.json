@@ -7,7 +7,7 @@
   "reference_runtime": "reference_runtime.local.json",
   "ffmpeg": "ffmpeg",
   "asr_model": "/path/to/Qwen3-ASR-1.7B",
-  "ctc_model": "/path/to/RomajiASR-v1.0.0-logits/model.onnx",
+  "ctc_model": "/path/to/RomajiASR-v1.0.0/model.onnx",
   "ctc_vocab": "/path/to/RomajiASR-v1.0.0/phoneme_vocab.json",
   "audit_python": "/path/to/asr-env/bin/python"
 }

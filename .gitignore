@@ -38,8 +38,11 @@ dist/
 *.pth
 *.ckpt
 *.safetensors
-!weights/*/lora_weights.safetensors
+!weights/v134-step2427/lora_weights.safetensors
 *.onnx
 *.zip
 *.tar.gz
 *.gitbundle
+
+.runtime/
+weights/ja-r*/

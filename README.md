@@ -1,39 +1,41 @@
-# UtaWeave
+# UtaWeave · 歌织
 
-上传带歌词的 MIDI 和参考声音，生成单轨演唱。页面可试听生成结果和实际选中的音色片段，并下载 48 kHz、24 bit 单声道 WAV。任务在后台运行，刷新页面后可从「最近生成」找回。
+上传一份带逐音符歌词的 MIDI，再上传一段参考录音，UtaWeave 会用这段录音的音色唱出谱面。网页可试听成品与实际选中的音色参考，并下载 48 kHz、24 bit 单声道人声 WAV。当前发布模型是 VocalRender-Pro 加 V134 第 2,427 步 LoRA，适用于非商业研究。[模型卡](MODEL_CARD.md)
 
-## 启动
+## 一键安装并启动
 
-在 Linux GPU 主机上用 Web 环境运行：
+在 Linux x86_64 GPU 主机上运行以下命令。需要支持 BF16 和 PyTorch CUDA 12.8 的 NVIDIA GPU 与驱动、Python 3.11 或 3.12（含 `venv` 和开发头文件）、C/C++ 编译器、Git、Git LFS、curl 和 flock。模型文件合计约 17.1 GiB，首次安装还需容纳两套 Python/CUDA 环境、下载缓存和生成文件，建议预留至少 60 GiB。安装器从 GitHub、Hugging Face、PyPI 和 PyTorch 软件源下载依赖。
 
 ```bash
-pip install -e '.[ui]'
-cp -n configs/web.example.json configs/web.local.json
-cp -n configs/reference_runtime.example.json configs/reference_runtime.local.json
-utaweave serve --config configs/web.local.json --port 8770
+git clone --depth 1 https://github.com/zzzsl0815/UtaWeave.git
+cd UtaWeave
+./start.sh
 ```
 
-先将两个本地配置中的模型和 Python 路径指向实际安装位置。浏览器打开本机 8770 端口；远程主机可通过 SSH 转发。Web 进程读写 `workspace`，GPU 任务串行运行。音频和任务记录保存在该目录。
+首次启动会拉取固定版本的上游代码和模型、校验 SHA-256、安装依赖并检查 GPU 推理环境。看到服务地址后打开 [本机生成页](http://127.0.0.1:8770/)。以后仍用 `./start.sh`，按 Ctrl+C 停止网页服务。GPU 机器在远程时，在自己的电脑上执行以下命令，并在该电脑打开同一地址。
 
-| 运行环境 | 配置位置 | 用途 |
-| --- | --- | --- |
-| Web / MIDI | 启动服务的 Python，安装 `.[ui]` | MIDI 读取、日语汉字读音、切句、参考筛选编排、拼接 |
-| 参考声音 | `reference_runtime.python` | 使用 SingCrawl 的 MSST、big_beta7 和 MelBand RoFormer 去混响，再由 SingMOS Pro 对候选片段评分。模型和 SingMOS SSL 权重路径见参考配置 |
-| VocalRender | `render_python` | 安装带 CUDA 的 Torch、匹配的 torchaudio 及 `requirements-render.txt`；配置 VocalRender-Pro、VocalRender 源码和本仓库的 V134 适配器 |
-| 候选回听 | `audit_python` | 安装匹配 CUDA 的 Torch 和 `.[audit]`；配置本地 Qwen3-ASR-1.7B、RomajiASR ONNX 和词表 |
+```bash
+ssh -N -L 8770:127.0.0.1:8770 user@server
+```
 
-`ffmpeg` 用于解码上传的参考声音、编码快速试听。V134 第 2427 步的两个适配器文件位于 `weights/v134-step2427`，从 Git 克隆项目后用 Git LFS 获取权重。
+| 需要做什么 | 命令或位置 |
+| --- | --- |
+| 只安装、提前准备模型，或中断后重试 | `./install.sh` |
+| 换服务端口 | `./start.sh --port 8771`，SSH 转发中的服务端端口也改为 8771 |
+| 把依赖和模型装到数据盘 | 在首次运行前设 `export UTAWEAVE_RUNTIME=/data/utaweave-runtime`，后续启动沿用此值。默认目录是仓库下的 `.runtime/` |
+| 指定解释器或软件源 | `PYTHON` 指定 Python，`HF_ENDPOINT`、`PIP_INDEX_URL`、`TORCH_INDEX_URL` 分别指定 Hugging Face、PyPI 和匹配 CUDA 12.8 的 PyTorch 软件源 |
+| 已有完整的本机部署 | 用已有 Web 环境运行 `PYTHON=/path/to/web/bin/python ./install.sh --reuse /path/to/web.local.json`，通过检查后运行 `./start.sh`。字段可查 [Web 配置示例](configs/web.example.json) 和 [参考声音配置示例](configs/reference_runtime.example.json) |
 
-## MIDI 和参考声音
+安装器分别创建网页、参考处理与 ASR 共用的环境（Transformers 4.57.6）和 VocalRender 环境（Transformers 5.0.0）。优先使用系统 FFmpeg，也支持使用随 Python 依赖安装的 FFmpeg。模型来源、文件大小和散列可在[模型清单](manifests/models.lock.json)查看。
 
-- 使用标准 PPQ MIDI（type 0/1）。主唱轨必须是可唯一识别的单声部旋律。Lyrics 事件与音符起点同 tick，可以在旋律轨或独立歌词轨。也兼容逐音符对齐的卡拉 OK Text 事件。
-- 推荐逐音符写实际唱出的假名。一个音符可写多个假名；日语汉字会转换成读音，拉丁字母按原文送入模型。延音用 `-` 或 `ー`，呼吸可标 `br` 或 `AP`，显式休止可标 `SP`。换行可标记句界。
-- 参考声音可以是带伴奏的录音或清唱。系统在人声分离、去混响后寻找连续、清晰且有足够有效人声的片段；结果页显示该片段在上传文件中的位置。如果没有足够清晰的候选，会给出失败原因。
+## 如何准备输入、取得成品
 
-## 生成
+1. **上传带词 MIDI。** 支持标准 PPQ MIDI type 0/1，主唱旋律应是可唯一识别的单声部轨。每个歌词事件与对应音符起点同 tick，可以放在旋律轨或独立歌词轨，也兼容逐音对齐的卡拉 OK Text 事件。日语推荐写实际唱出的假名，汉字会转换读音，英文保留原拼写。延音写 `-` 或 `ー`，换气写 `br` 或 `AP`，显式休止写 `SP`，换行帮助确定句界。
+2. **上传参考声音。** 支持 WAV、FLAC、MP3、M4A 等格式，可用歌曲或清唱，至少 3 秒。选主唱单一、连续且干净的录音；分离残留、叠唱和原录音的混响都会影响生成音色。
+3. **点击「生成演唱」。** GPU 按任务排队。生成结束后可对照试听原速成品与选中的参考窗口，并下载 WAV。刷新页面后可从「最近生成」找回任务。默认任务目录为 `runs/direct/jobs/<任务 ID>/`，其中 `phrases.json` 记录分句谱面，`selection.json` 记录每句选中的演唱，`joins.json` 记录拼接位置。
 
-切句目标约 10.5 秒，常规句上限 15.6 秒。用 MIDI 的速度图换算实际音符时刻，在唱句内保留音高、延音归属和休止；用累计时值误差量化 VocalRender 时值。分句优先使用换行、换气和音符空隙。
+## 技术路线
 
-V134 以原生音色条件生成，LoRA 各部分强度为 1，CFG 为 2，采样 10 步。每句生成两遍，以输入谱面为目标比较候选的歌词、旋律和时长，必要时补唱一次。选中的片段仅裁去多余的首尾静音，按 MIDI 句间休止原速拼接，从第一句人声开始导出。快速试听为 MP3，下载为无损 WAV。
-
-每个任务保留 `phrases.json`（实际模型输入）、`reference.json`（音色窗口）、`candidates.json`、`selection.json` 和 `joins.json`（逐句取样边界）。这些记录可用于复查某句的发音或连接。
+- **训练数据与权重。** 从 417.39 小时录音中识别演唱区间，结合叠唱、回声、音质与人工试听筛出 120 小时，以歌曲隔离训练、验证和测试。用真实谱校准的 VocalParse A-1500 给整句出谱，再用歌词文件和 ASR 核验。98.70 小时带谱及歌词监督数据用于训练 V129。从其第 4.5 轮起，用精选日语伪谱、真实日语谱、真实英文谱按 5∶2∶1 重复微调，得到 V134。[完整技术路线与验证结果](docs/TECHNICAL_ROUTE.zh-CN.md)
+- **参考音色。** big_beta7 分离人声，Mel20 去混响，SingMOS Pro 为有效人声窗口评分，选出一个连续片段供各句共用。[第三方实现与模型](THIRD_PARTY_NOTICES.md)
+- **读谱与生成。** 按 MIDI 速度变化计算音符时刻，优先在换行、呼吸和空隙处分句，目标约 10.5 秒，常规上限 15.6 秒。V134 每句先唱两遍，用 ASR、日语音素、音高和时长比较候选，必要时补唱。选好的演唱只裁首尾静音，按谱面句间休止原速拼接。纯日语和纯英语唱句更适合当前模型；日英混唱、密集拟声词和复杂休止仍可能出现错音或漏字。[切句](src/song2voice/direct_score.py) · [候选回听](src/song2voice/rendering/take_score.py) · [拼接](src/song2voice/rendering/direct_join.py)

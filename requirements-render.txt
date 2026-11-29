@@ -1,16 +1,16 @@
-# Install matching CUDA torch/torchaudio first; use pinned vendor/VocalRender.
-numpy>=1.26,<2
-soundfile>=0.12
-scipy>=1.10
-librosa
+# VocalRender-Pro inference in its own CUDA environment.
+transformers==5.0.0
+numpy==2.3.2
+soundfile
+scipy
+librosa==0.11.0; python_version < "3.12"
+librosa==1.0.0; python_version >= "3.12"
 PyYAML
 safetensors
-transformers==4.57.6
-einops
-datasets>=3,<4
-huggingface-hub
+einops>=0.7
+datasets==3.6.0
 pydantic>=2.11,<3
 tqdm
 argbind
-accelerate
+accelerate==1.13.0
 tensorboard

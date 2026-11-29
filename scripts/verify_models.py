@@ -1,6 +1,7 @@
-"""Verify local model bytes against the archived manifest; never loads pickle."""
+"""Verify local model bytes against the locked manifest; never loads pickle."""
 import argparse
 import hashlib
+import os
 import json
 from pathlib import Path
 
@@ -33,7 +34,7 @@ def verify(root, names=None):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--root',type=Path,default=ROOT/'models')
+    parser.add_argument('--root',type=Path,default=Path(os.environ.get('UTAWEAVE_RUNTIME', ROOT/'.runtime'))/'models')
     parser.add_argument('--only',nargs='+')
     args=parser.parse_args()
     verify(args.root,args.only)

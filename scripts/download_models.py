@@ -1,67 +1,100 @@
-"""Download selected official models; existing model directories are preserved."""
+"""Install only the model files used by the singer and verify each SHA-256."""
 import argparse
-import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
-import stat
-import urllib.request
-import zipfile
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from urllib.parse import quote
+from zipfile import ZipFile
 
-ROOT=Path(__file__).resolve().parents[1]
-
-
-def safe_extract(archive, destination):
-    with zipfile.ZipFile(archive) as package:
-        for member in package.infolist():
-            target=(destination/member.filename).resolve()
-            if not target.is_relative_to(destination.resolve()) or stat.S_ISLNK(member.external_attr >> 16):
-                raise ValueError('Unsafe archive entry: '+member.filename)
-        package.extractall(destination)
+from verify_models import ROOT, digest
 
 
-def download(row, root):
-    target=root/row['root']
-    if target.exists():raise ValueError('Model directory exists; verify it or choose another --root: '+str(target))
-    source=row['source']
-    if source.get('type')=='huggingface' or row['id']=='qwen3-asr':
-        from huggingface_hub import snapshot_download
-        repo=source['repo'];revision=source['revision'];subfolder=source.get('subfolder')
-        if subfolder:
-            # Snapshot downloads retain the upstream subfolder layout.
-            snapshot_download(repo,revision=revision,allow_patterns=subfolder+'/*',local_dir=root)
-        else:
-            snapshot_download(repo,revision=revision,local_dir=target)
+def valid(path, item):
+    return path.is_file() and path.stat().st_size == item["bytes"] and digest(path) == item["sha256"]
+
+
+def fetch(url, target, checksum, size=None):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    partial = target.with_name(target.name + ".part")
+    if partial.exists() and (size is None or partial.stat().st_size == size):
+        if digest(partial) == checksum:
+            partial.replace(target)
+            return
+    opts = ["curl", "--fail", "--location", "--retry", "3", "--connect-timeout", "25",
+            "--progress-bar" if sys.stderr.isatty() else "--silent", "--show-error", "--output", str(partial)]
+    print("Downloading", target.name, flush=True)
+    result = subprocess.run([*opts, "--continue-at", "-", "--write-out", "%{http_code}", url],
+                            stdout=subprocess.PIPE, text=True)
+    # Some release/CDN endpoints cannot resume a partial response.
+    if (result.returncode in (33, 36) or result.stdout == "416") and partial.exists():
+        partial.unlink()
+        subprocess.run([*opts, url], check=True)
+    else:
+        result.check_returncode()
+    if digest(partial) != checksum:
+        partial.unlink()
+        raise ValueError(f"SHA-256 mismatch for {target.name}, run the installer again")
+    partial.replace(target)
+
+
+def unpack_members(archive, dest, items):
+    # The locked filenames choose the destinations, never paths from the archive.
+    with ZipFile(archive) as package, TemporaryDirectory(dir=dest) as directory:
+        for item in items:
+            name = item["path"]
+            matches = [p for p in package.infolist() if Path(p.filename).name == name and not p.is_dir()]
+            if len(matches) != 1 or matches[0].file_size != item["bytes"]:
+                raise ValueError(f"Missing or ambiguous archive entry for {name}")
+            tmp = Path(directory) / name
+            with package.open(matches[0]) as src, tmp.open("wb") as out:
+                shutil.copyfileobj(src, out)
+            if not valid(tmp, item):
+                raise ValueError(f"Archive member checksum mismatch: {name}")
+        for item in items:
+            (Path(directory) / item["path"]).replace(dest / item["path"])
+
+
+def install(row, root):
+    source = row["source"]
+    dest = (ROOT if source["type"] == "trained_adapter" else root) / row["root"]
+    missing = []
+    for item in row["files"]:
+        path = dest / item["path"]
+        if path.exists() and not valid(path, item):
+            raise ValueError(f"Unexpected file at {path}; move it aside before retrying")
+        if not path.exists():
+            missing.append(item)
+    if not missing:
+        print("Verified", row["id"], flush=True)
         return
-    if not source.get('official_url'):
-        raise ValueError('No verified automatic download for '+row['id']+'; see README.md and MODEL_CARD.md')
-    root.mkdir(parents=True,exist_ok=True)
-    archive=root/(row['id']+'.download.zip')
-    urllib.request.urlretrieve(source['official_url'],archive)
-    digest=hashlib.sha256()
-    with archive.open('rb') as stream:
-        for block in iter(lambda:stream.read(8*1024**2),b''):digest.update(block)
-    if digest.hexdigest()!=source['official_sha256']:raise ValueError('Download checksum mismatch')
-    unpack=root/('.unpack-'+row['id'])
-    if unpack.exists():raise ValueError('Previous unpack directory exists: '+str(unpack))
-    unpack.mkdir()
-    safe_extract(archive,unpack)
-    # Find the directory matching an actual model member from the lock.
-    member=next((f['path'] for f in row['files'] if f['path'] in ('model.onnx','model.pt')),row['files'][0]['path'])
-    possibilities=[p.parent for p in unpack.rglob(Path(member).name) if (p.parent/member).is_file()]
-    if len(possibilities)!=1:raise ValueError('Ambiguous model package layout')
-    shutil.move(str(possibilities[0]),str(target))
-    if unpack.exists():shutil.rmtree(unpack)
-    archive.unlink()
-    print('Downloaded',row['id'],target)
+    if source["type"] == "trained_adapter":
+        raise ValueError("Fetch the bundled V134 adapter with git lfs pull")
+    dest.mkdir(parents=True, exist_ok=True)
+    if source["type"] == "zip":
+        archive = dest / "release.zip"
+        if not archive.exists() or digest(archive) != source["official_sha256"]:
+            fetch(source["official_url"], archive, source["official_sha256"])
+        unpack_members(archive, dest, missing)
+        archive.unlink()
+        return
+    endpoint = os.environ.get("HF_ENDPOINT", "https://huggingface.co").rstrip("/")
+    for item in missing:
+        name = item["path"]
+        if source["type"] == "huggingface":
+            relative = "/".join(filter(None, [source.get("subfolder"), name]))
+            url = f"{endpoint}/{source['repo']}/resolve/{source['revision']}/{quote(relative)}"
+        else:
+            url = source["url"]
+        fetch(url, dest / name, item["sha256"], item["bytes"])
 
 
-if __name__=='__main__':
-    parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--root',type=Path,default=ROOT/'models')
-    parser.add_argument('--only',nargs='+',required=True)
-    args=parser.parse_args()
-    rows={r['id']:r for r in json.loads((ROOT/'manifests/models.lock.json').read_text())['models']}
-    for name in args.only:
-        if name not in rows:parser.error('Unknown model ID: '+name)
-        download(rows[name],args.root)
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=Path(os.environ.get("UTAWEAVE_RUNTIME", ROOT / ".runtime")) / "models")
+    args = parser.parse_args()
+    for row in json.loads((ROOT / "manifests/models.lock.json").read_bytes())["models"]:
+        install(row, args.root)
